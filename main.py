@@ -74,7 +74,7 @@ class BinaryParser:
 
         match mode, value:
             case 0, 0:
-                instance = None  # Todo: cls() or None????
+                instance = cls()  # Todo: cls() or None????
 
             case 0, _:
                 instance = cls()
@@ -147,18 +147,115 @@ class NuNameTableBlock(ChunkBlock):
         self.buffer = NuAlignedBuffer.Dereference(bp=bp)
 
 
+class NuVector(list, Referenced):
+    _element_type_: str | type = None
+
+    @classmethod
+    def __class_getitem__(cls, element_type: str | type):
+        if isinstance(element_type, type) and issubclass(element_type, Referenced):
+            raise TypeError(f"Referenced type {element_type.__name__} cannot be vectorized")
+
+        name = element_type if isinstance(element_type, str) else element_type.__name__
+        return type(f"NuVector[{name}]", (cls,), {"_element_type_": element_type})
+
+    def deserialize(self, bp: BinaryParser, value: int):
+        element_type = self._element_type_
+
+        if isinstance(element_type, str):
+            self[:] = bp.read_fmt(f"{value}{element_type}", ensure_list=True)
+
+        else:
+            for _ in range(value):
+                instance = element_type()
+                instance.deserialize(bp=bp)
+                self.append(instance)
+
+
+class NuTextureHeader:
+    def __init__(self):
+        pass
+
+    def deserialize(self, bp: BinaryParser):
+        bp.read_bytes(16)
+        bp.read_fmt("I")
+        bp.read_fmt("I")
+
+        if bp.last_version < 4:
+            bp.read_bytes(4)
+
+        bp.read_fmt("I")
+
+        if bp.last_version < 4:
+            bp.read_bytes(4)
+            bp.read_bytes(1)
+
+        bp.read_fmt("?")
+        bp.read_fmt("?")
+        bp.read_fmt("?")
+        bp.read_fmt("?")
+
+        bp.read_fmt("I")
+        bp.read_fmt("I")
+
+        if bp.last_version < 4:
+            bp.read_bytes(4)
+            bp.read_bytes(4)
+
+        bp.read_fmt("I")
+        bp.read_fmt("I")
+
+        if bp.last_version < 2:
+            a = False
+
+        else:
+            a = bp.read_fmt("?")
+
+        if bp.last_version < 3:
+            b = 0
+
+        else:
+            b = bp.read_fmt("I")
+
+
+class NuTextureAuxData:
+    def __init__(self):
+        self.a = 0
+
+    def deserialize(self, bp: BinaryParser):
+        self.a = bp.read_fmt("I")
+
+
+class NuTexHdrBlock(Referenced, ChunkBlock):
+    def __init__(self):
+        super().__init__()
+
+        self.indices   = NuVector[int]()
+        self.headers   = NuVector[NuTextureHeader]()
+        self.auxiliary = NuVector[NuTextureAuxData]()
+
+    def deserialize(self, bp: BinaryParser, value: int):
+        bp.read_version_chunk(self, synced=False)
+
+        self.indices   = NuVector["I"].Dereference(bp=bp)
+        self.headers   = NuVector[NuTextureHeader].Dereference(bp=bp)
+        self.auxiliary = NuVector[NuTextureAuxData].Dereference(bp=bp)
+
+
 class NuSceneBlock(Referenced, ChunkBlock):
     def __init__(self):
         super().__init__()
 
         self.info_block = NuInfoBlock()
         self.ntbl_block = NuNameTableBlock()
+        self.txgh_block: None | NuTexHdrBlock = None
 
     def deserialize(self, bp: BinaryParser, value: int):
         bp.read_version_chunk(self, synced=False)
 
         self.info_block.deserialize(bp)
         self.ntbl_block.deserialize(bp)
+
+        self.txgh_block = NuTexHdrBlock.Dereference(bp=bp)
 
 
 def read_nuscene(filepath: str):
