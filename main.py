@@ -7,6 +7,10 @@ class Referenced:
     def __init__(self):
         pass
 
+    @classmethod
+    def Dereference(cls, bp: "BinaryParser"):
+        return bp.dereference(cls)
+
     def deserialize(self, bp: "BinaryParser", value: int):
         raise NotImplementedError()
 
@@ -39,7 +43,7 @@ class BinaryParser:
 
         return list(data)
 
-    def dereference(self, cls: type[Referenced]):
+    def dereference(self, cls: type[Referenced]) -> Referenced | None:
         raw = self.read_fmt("I")
 
         # MSB    Reference mask guide     LSB
@@ -70,7 +74,7 @@ class BinaryParser:
 
         match mode, value:
             case 0, 0:
-                instance = cls()  # TODO: Reconsider when a type should be dummy and when None
+                instance = None  # Todo: cls() or None????
 
             case 0, _:
                 instance = cls()
@@ -127,8 +131,8 @@ class NuInfoBlock(ChunkBlock):
     def deserialize(self, bp: BinaryParser):
         bp.read_version_chunk(self, synced=False)
 
-        self.username = bp.dereference(NuAlignedBuffer)
-        self.timedate = bp.dereference(NuAlignedBuffer)
+        self.username = NuAlignedBuffer.Dereference(bp=bp)
+        self.timedate = NuAlignedBuffer.Dereference(bp=bp)
 
 
 class NuNameTableBlock(ChunkBlock):
@@ -140,7 +144,7 @@ class NuNameTableBlock(ChunkBlock):
     def deserialize(self, bp: BinaryParser):
         bp.read_version_chunk(self, synced=True)
 
-        self.buffer = bp.dereference(NuAlignedBuffer)
+        self.buffer = NuAlignedBuffer.Dereference(bp=bp)
 
 
 class NuSceneBlock(Referenced, ChunkBlock):
@@ -169,11 +173,12 @@ def read_nuscene(filepath: str):
 
         dds_offset = bp.read_fmt("I")
 
-        root_obj: NuSceneBlock = bp.dereference(NuSceneBlock)
+        root_obj = NuSceneBlock.Dereference(bp=bp)
 
         print(root_obj.info_block.username, root_obj.info_block.timedate)
 
-    return None
+        return root_obj
+
 
 
 if __name__ == "__main__":
@@ -196,4 +201,3 @@ if __name__ == "__main__":
                 nuscene = read_nuscene(filepath)
 
                 print()
-                
