@@ -26,6 +26,7 @@ class BinaryParser:
         self.handle = handle
         self.order = order
 
+        self.nuscene: NuSceneBlock | None = None
         self.reference_table: list[Referenced] = []
         self.root_version, self.last_version = 0, 0
 
@@ -121,7 +122,7 @@ class NuAlignedBuffer(bytearray, Referenced):
         self[:] = bp.read_bytes(value)
 
 
-class NuInfoBlock(ChunkBlock):
+class NuConvInfoSceneBlock(ChunkBlock):
     def __init__(self):
         super().__init__()
 
@@ -135,7 +136,7 @@ class NuInfoBlock(ChunkBlock):
         self.timedate = NuAlignedBuffer.Dereference(bp=bp)
 
 
-class NuNameTableBlock(ChunkBlock):
+class NuNameTableSceneBlock(ChunkBlock):
     def __init__(self):
         super().__init__()
 
@@ -145,6 +146,9 @@ class NuNameTableBlock(ChunkBlock):
         bp.read_version_chunk(self, synced=True)
 
         self.buffer = NuAlignedBuffer.Dereference(bp=bp)
+
+    def get_string(self, offset: int):
+        return self.buffer[offset:].split(b"\x00", 1)[0].decode()
 
 
 class NuVector(list, Referenced):
@@ -171,91 +175,125 @@ class NuVector(list, Referenced):
                 self.append(instance)
 
 
-class NuTextureHeader:
+class NuTexGenHdr:
     def __init__(self):
-        pass
+        self.texture_val = b"\x00" * 16
+        self.width = 0
+        self.height = 0
+        self.unused_ref_count = 0
+        self.texture_id = 0
+        self.unused_remap_id = 0
+        self.unused_is_streaming = False
+        self.is_cubemap = False
+        self.is_from_scene = False
+        self.is_composite_cubemap = False
+        self.is_volume_texture = False
+        self.image_format = 0
+        self.number_mipmap = 0
+        self.unused_data_size = 0
+        self.unused_pitch = 0
+        self.texture_version = 0
+        self.depth = 0
+        self.is_shared_texture = False
+        self.flags = 0
 
     def deserialize(self, bp: BinaryParser):
-        bp.read_bytes(16)
-        bp.read_fmt("I")
-        bp.read_fmt("I")
+        self.texture_val = bp.read_bytes(16)
+        self.width, self.height = bp.read_fmt("II")
 
         if bp.last_version < 4:
-            bp.read_bytes(4)
+            self.unused_ref_count = bp.read_fmt("I")
 
-        bp.read_fmt("I")
-
-        if bp.last_version < 4:
-            bp.read_bytes(4)
-            bp.read_bytes(1)
-
-        bp.read_fmt("?")
-        bp.read_fmt("?")
-        bp.read_fmt("?")
-        bp.read_fmt("?")
-
-        bp.read_fmt("I")
-        bp.read_fmt("I")
+        self.texture_id = bp.read_fmt("I")
 
         if bp.last_version < 4:
-            bp.read_bytes(4)
-            bp.read_bytes(4)
+            self.unused_remap_id = bp.read_fmt("I")
+            self.unused_is_streaming = bp.read_fmt("?")
 
-        bp.read_fmt("I")
-        bp.read_fmt("I")
+        self.is_cubemap = bp.read_fmt("?")
+        self.is_from_scene = bp.read_fmt("?")
+        self.is_composite_cubemap = bp.read_fmt("?")
+        self.is_volume_texture = bp.read_fmt("?")
 
-        if bp.last_version < 2:
-            a = False
+        self.image_format = bp.read_fmt("I")
+        self.number_mipmap = bp.read_fmt("I")
 
-        else:
-            a = bp.read_fmt("?")
+        if bp.last_version < 4:
+            self.unused_data_size = bp.read_fmt("I")
+            self.unused_pitch = bp.read_fmt("I")
 
-        if bp.last_version < 3:
-            b = 0
+        self.texture_version = bp.read_fmt("I")
+        self.depth = bp.read_fmt("I")
 
-        else:
-            b = bp.read_fmt("I")
+        self.is_shared_texture = False if bp.last_version < 2 else bp.read_fmt("?")
+
+        self.flags = 0 if bp.last_version < 3 else bp.read_fmt("I")
 
 
-class NuTextureAuxData:
+class NuTexAuxData:
     def __init__(self):
-        self.a = 0
+        self.max_anisotropy = 0
 
     def deserialize(self, bp: BinaryParser):
-        self.a = bp.read_fmt("I")
+        self.max_anisotropy = bp.read_fmt("I")
 
 
-class NuTexHdrBlock(Referenced, ChunkBlock):
+class NuTexHdrSceneBlock(Referenced, ChunkBlock):
     def __init__(self):
         super().__init__()
 
         self.indices   = NuVector[int]()
-        self.headers   = NuVector[NuTextureHeader]()
-        self.auxiliary = NuVector[NuTextureAuxData]()
+        self.headers   = NuVector[NuTexGenHdr]()
+        self.auxiliary = NuVector[NuTexAuxData]()
 
     def deserialize(self, bp: BinaryParser, value: int):
         bp.read_version_chunk(self, synced=False)
 
         self.indices   = NuVector["I"].Dereference(bp=bp)
-        self.headers   = NuVector[NuTextureHeader].Dereference(bp=bp)
-        self.auxiliary = NuVector[NuTextureAuxData].Dereference(bp=bp)
+        self.headers   = NuVector[NuTexGenHdr].Dereference(bp=bp)
+        self.auxiliary = NuVector[NuTexAuxData].Dereference(bp=bp)
+
+
+class NuVector3(list):
+    def __init__(self):
+        super().__init__()
+
+    def deserialize(self, bp: BinaryParser):
+        self[:] = bp.read_fmt("fff")
+
+
+class NuSpline:
+    def __init__(self):
+        self.name = ""
+        self.positions = NuVector[NuSpline]()
+
+    def deserialize(self, bp: BinaryParser):
+        name_offset = bp.read_fmt("H" if bp.root_version < 12 else "I")
+
+        self.name = bp.nuscene.name_table.get_string(name_offset)
+        self.positions = NuVector[NuVector3].Dereference(bp=bp)
 
 
 class NuSceneBlock(Referenced, ChunkBlock):
     def __init__(self):
         super().__init__()
 
-        self.info_block = NuInfoBlock()
-        self.ntbl_block = NuNameTableBlock()
-        self.txgh_block: None | NuTexHdrBlock = None
+        self.conversion_info = NuConvInfoSceneBlock()
+        self.name_table = NuNameTableSceneBlock()
+        self.txgh_block: None | NuTexHdrSceneBlock = None
+        self.splines = NuVector[NuSpline]()
 
     def deserialize(self, bp: BinaryParser, value: int):
         bp.read_version_chunk(self, synced=False)
 
-        self.info_block.deserialize(bp)
-        self.ntbl_block.deserialize(bp)
+        bp.nuscene = self
 
-        self.txgh_block = NuTexHdrBlock.Dereference(bp=bp)
+        self.conversion_info.deserialize(bp)
+        self.name_table.deserialize(bp)
+
+        self.txgh_block = NuTexHdrSceneBlock.Dereference(bp=bp)
+
+        self.splines = NuVector[NuSpline].Dereference(bp=bp)
 
 
 def read_nuscene(filepath: str):
@@ -272,7 +310,7 @@ def read_nuscene(filepath: str):
 
         root_obj = NuSceneBlock.Dereference(bp=bp)
 
-        print(root_obj.info_block.username, root_obj.info_block.timedate)
+        print(root_obj.conversion_info.username, root_obj.conversion_info.timedate)
 
         return root_obj
 
