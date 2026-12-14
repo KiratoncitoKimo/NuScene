@@ -17,9 +17,11 @@ class Referenced:
 
 class ChunkBlock:
     def __init__(self):
-        self.chunk_fourcc = b"\x00\x00\x00\x00"
+        self.chunk_fourcc = " " * 4
         self.chunk_version = 0
 
+    def __repr__(self):
+        return f"<{self.__class__.__name__} {self.chunk_fourcc} version {self.chunk_version}>"
 
 class BinaryParser:
     def __init__(self, handle: BinaryIO, order="<"):
@@ -98,7 +100,7 @@ class BinaryParser:
         if self.order == ">":
             fourcc = fourcc[::-1]
 
-        block.chunk_fourcc  = fourcc
+        block.chunk_fourcc  = fourcc.decode()
         block.chunk_version = version
 
         if self.root_version == 0:
@@ -153,6 +155,12 @@ class NuNameTableSceneBlock(ChunkBlock):
 
 class NuVector(list, Referenced):
     _element_type_: str | type = None
+
+    def __repr__(self):
+        temp = (f"with {len(self)} element" +
+                "s") if len(self) != 1 else ""
+
+        return f"<{self.__class__.__name__} {temp}>"
 
     @classmethod
     def __class_getitem__(cls, element_type: str | type):
@@ -243,35 +251,73 @@ class NuTexHdrSceneBlock(Referenced, ChunkBlock):
         super().__init__()
 
         self.indices   = NuVector[int]()
-        self.headers   = NuVector[NuTexGenHdr]()
+        self.generated = NuVector[NuTexGenHdr]()
         self.auxiliary = NuVector[NuTexAuxData]()
 
     def deserialize(self, bp: BinaryParser, value: int):
         bp.read_version_chunk(self, synced=False)
 
         self.indices   = NuVector["I"].Dereference(bp=bp)
-        self.headers   = NuVector[NuTexGenHdr].Dereference(bp=bp)
+        self.generated = NuVector[NuTexGenHdr].Dereference(bp=bp)
         self.auxiliary = NuVector[NuTexAuxData].Dereference(bp=bp)
 
 
-class NuVector3(list):
+class NuVector3:
     def __init__(self):
-        super().__init__()
+        self.x = 0.0
+        self.y = 0.0
+        self.z = 0.0
 
     def deserialize(self, bp: BinaryParser):
-        self[:] = bp.read_fmt("fff")
+        self.x = bp.read_fmt("f")
+        self.y = bp.read_fmt("f")
+        self.z = bp.read_fmt("f")
 
 
 class NuSpline:
     def __init__(self):
         self.name = ""
-        self.positions = NuVector[NuSpline]()
+        self.points = NuVector[NuSpline]()
 
     def deserialize(self, bp: BinaryParser):
-        name_offset = bp.read_fmt("H" if bp.root_version < 12 else "I")
+        name_idx = bp.read_fmt("H" if bp.root_version < 12 else "I")
 
-        self.name = bp.nuscene.name_table.get_string(name_offset)
-        self.positions = NuVector[NuVector3].Dereference(bp=bp)
+        self.name = bp.nuscene.name_table.get_string(name_idx)
+        self.points = NuVector[NuVector3].Dereference(bp=bp)
+
+# Potentially NuVector4!!
+class NuBound:
+    def __init__(self):
+        self.x = 0.0
+        self.y = 0.0
+        self.z = 0.0
+        self.w = 0.0
+
+    def deserialize(self, bp: BinaryParser):
+        self.x = bp.read_fmt("f")
+        self.y = bp.read_fmt("f")
+        self.z = bp.read_fmt("f")
+        self.w = bp.read_fmt("f")
+
+
+class NuBoundsSceneBlock(ChunkBlock):
+    def __init__(self):
+        super().__init__()
+
+        self.number_spheres = 0
+        self.number_boxes   = 0
+
+        self.spheres = NuVector[NuBound]()
+        self.boxes   = NuVector[NuBound]()
+
+    def deserialize(self, bp: BinaryParser):
+        bp.read_version_chunk(self, synced=True)
+
+        self.number_spheres = bp.read_fmt("I")
+        self.number_boxes   = bp.read_fmt("I")
+
+        self.spheres = NuVector[NuBound].Dereference(bp=bp)
+        self.boxes   = NuVector[NuBound].Dereference(bp=bp)
 
 
 class NuSceneBlock(Referenced, ChunkBlock):
@@ -280,8 +326,10 @@ class NuSceneBlock(Referenced, ChunkBlock):
 
         self.conversion_info = NuConvInfoSceneBlock()
         self.name_table = NuNameTableSceneBlock()
-        self.txgh_block: None | NuTexHdrSceneBlock = None
+        self.texture_headers: None | NuTexHdrSceneBlock = None
         self.splines = NuVector[NuSpline]()
+        self.instance_idxs = NuVector[int]()
+        self.bounds = NuBoundsSceneBlock()
 
     def deserialize(self, bp: BinaryParser, value: int):
         bp.read_version_chunk(self, synced=False)
@@ -291,9 +339,12 @@ class NuSceneBlock(Referenced, ChunkBlock):
         self.conversion_info.deserialize(bp)
         self.name_table.deserialize(bp)
 
-        self.txgh_block = NuTexHdrSceneBlock.Dereference(bp=bp)
+        self.texture_headers = NuTexHdrSceneBlock.Dereference(bp=bp)
 
         self.splines = NuVector[NuSpline].Dereference(bp=bp)
+        self.instance_idxs = NuVector["H"].Dereference(bp=bp)
+
+        self.bounds.deserialize(bp)
 
 
 def read_nuscene(filepath: str):
