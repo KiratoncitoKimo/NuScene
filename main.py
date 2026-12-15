@@ -216,12 +216,17 @@ class NuTexGenHdr:
 
         if bp.last_version < 4:
             self.unused_remap_id = bp.read_fmt("I")
-            self.unused_is_streaming = bp.read_fmt("?")
+            self.unused_is_streaming = bp.read_fmt("b") > 0
 
-        self.is_cubemap = bp.read_fmt("?")
-        self.is_from_scene = bp.read_fmt("?")
-        self.is_composite_cubemap = bp.read_fmt("?")
-        self.is_volume_texture = bp.read_fmt("?")
+        self.is_cubemap = bp.read_fmt("b") > 0
+        self.is_from_scene = bp.read_fmt("b") > 0
+        self.is_composite_cubemap = bp.read_fmt("b") > 0
+        self.is_volume_texture = bp.read_fmt("b") > 0
+
+        # TODO: The devs did a signed comparison for bools...
+        # Maybe this changes for future game titles......
+
+        # All of them are 0-1 anyway
 
         self.image_format = bp.read_fmt("I")
         self.number_mipmap = bp.read_fmt("I")
@@ -261,12 +266,19 @@ class NuTexHdrSceneBlock(Referenced, ChunkBlock):
         self.generated = NuVector[NuTexGenHdr].Dereference(bp=bp)
         self.auxiliary = NuVector[NuTexAuxData].Dereference(bp=bp)
 
+        # for x in self.generated:
+
+
 
 class NuVector3:
     def __init__(self):
         self.x = 0.0
         self.y = 0.0
         self.z = 0.0
+
+    def __repr__(self):
+        temp = [round(v, 4) for v in [self.x, self.y, self.z]]
+        return f"<{self.__class__.__name__} {temp}>"
 
     def deserialize(self, bp: BinaryParser):
         self.x = bp.read_fmt("f")
@@ -285,6 +297,7 @@ class NuSpline:
         self.name = bp.nuscene.name_table.get_string(name_idx)
         self.points = NuVector[NuVector3].Dereference(bp=bp)
 
+
 # Potentially NuVector4!!
 class NuBound:
     def __init__(self):
@@ -292,6 +305,10 @@ class NuBound:
         self.y = 0.0
         self.z = 0.0
         self.w = 0.0
+
+    def __repr__(self):
+        temp = [round(v, 4) for v in [self.x, self.y, self.z, self.w]]
+        return f"<{self.__class__.__name__} {temp}>"
 
     def deserialize(self, bp: BinaryParser):
         self.x = bp.read_fmt("f")
@@ -319,6 +336,173 @@ class NuBoundsSceneBlock(ChunkBlock):
         self.spheres = NuVector[NuBound].Dereference(bp=bp)
         self.boxes   = NuVector[NuBound].Dereference(bp=bp)
 
+        # assert not self.spheres
+        #
+        # print([x for x in self.boxes])
+        #
+        # sphrs = [x for x in self.spheres]
+        # boxes = [x for x in self.boxes]
+        #
+        # print()
+
+
+class VertexAttribute:
+    def __init__(self):
+        self.data_type = 0
+        self.data_field = 0
+
+    def __repr__(self):
+        return f"<{self.__class__.__name__} {self.data_type} {self.data_field}>"
+
+    def deserialize(self, bp: BinaryParser):
+        self.data_type  = bp.read_fmt("B")
+        self.data_field = bp.read_fmt("B")
+
+    def calculate_size(self):
+        assert self.data_field in [0, 2, 3, 4, 5, 6, 7, 8, 9]
+
+        match self.data_type:
+            case 0: return 0
+
+            case 2: return 2 * 4
+            case 3: return 3 * 4
+            case 4: return 4 * 4
+
+            case 5: return 2 * 2
+            case 6: return 4 * 2
+
+            case 7: return 4 * 1
+            case 8: return 4 * 1
+            case 9: return 4 * 1
+
+        return 0
+
+
+class VertexSet(Referenced):
+    def __init__(self):
+        super().__init__()
+
+        self.unk_4 = 0
+        self.count = 0
+        self.attr = [VertexAttribute() for _ in range(16)]
+        self.data = b""
+
+    def deserialize(self, bp: BinaryParser, value: int):
+        self.unk_4 = bp.read_fmt("I")
+        self.count = bp.read_fmt("I")
+
+        for attribute in self.attr:
+            attribute.deserialize(bp)
+
+        size = sum(attribute.calculate_size() for attribute in self.attr)
+        self.data = bp.read_bytes(self.count * size)
+
+
+class VBO:
+    def __init__(self):
+        self.vertex_data = None
+        self.vertex_unk = 0
+
+    def deserialize(self, bp: BinaryParser):
+        self.vertex_data = VertexSet.Dereference(bp=bp)
+        self.vertex_unk = bp.read_fmt("I")
+
+
+class Indices(Referenced):
+    def __init__(self):
+        super().__init__()
+
+        self.unk_4 = 0
+        self.count = 0
+        self.size = 0
+        self.data = []
+
+    def deserialize(self, bp: BinaryParser, value: int):
+        self.unk_4 = bp.read_fmt("I")
+
+        self.count = bp.read_fmt("I")
+        self.size = bp.read_fmt("I")
+
+        self.data = [
+            bp.read_fmt("HHH" if self.size == 2 else "III")
+            for _ in range(self.count // 3)
+        ]
+
+
+class UnknownMeshTree(Referenced):
+    def __init__(self):
+        super().__init__()
+
+        self.unk_4 = 0
+        self.unused_unk = 0
+        self.next_obj = None
+        self.flag = 0
+        self.unkaa = NuVector["IIII"]()
+        self.flagb = 0
+        self.unkbb = NuVector["HH"]()
+
+    def deserialize(self, bp: BinaryParser, value: int):
+        self.unk_4 = bp.read_fmt("I")
+
+        if bp.last_version < 3:
+            self.unused_unk = bp.read_fmt("I")
+
+        self.next_obj = UnknownMeshTree.Dereference(bp=bp)
+
+        if 3 < bp.last_version:
+            self.flag = bp.read_fmt("B")
+            self.unkaa = NuVector["IIII"].Dereference(bp=bp)
+
+        if 4 < bp.last_version:
+            self.flagb = bp.read_fmt("B")
+            self.unkbb = NuVector["HH"].Dereference(bp=bp)
+
+
+class Mesh:
+    def __init__(self):
+        self.vbo_primary = NuVector[VBO]()
+        self.vbo_secondary = NuVector[VBO]()
+        self.indices = None
+        self.unk_8 = 0
+        self.unk12 = 0
+        self.unk16 = 0
+        self.unk44 = 0
+        self.unk48 = 0
+        self.unk24 = 0
+        self.unk52 = NuVector["B"]()
+        self.unk68 = None
+
+    def deserialize(self, bp: BinaryParser):
+        self.vbo_primary = NuVector[VBO].Dereference(bp=bp)
+        self.vbo_secondary = NuVector[VBO].Dereference(bp=bp)
+
+        self.indices = Indices.Dereference(bp=bp)
+
+        self.unk_8 = bp.read_fmt("I")
+        self.unk12 = bp.read_fmt("I")
+        self.unk16 = bp.read_fmt("I")
+        self.unk44 = bp.read_fmt("H")
+        self.unk48 = bp.read_fmt("I")
+        self.unk24 = bp.read_fmt("I")
+
+        self.unk52 = NuVector["B"].Dereference(bp=bp)
+        self.unk68 = UnknownMeshTree.Dereference(bp=bp)
+
+
+class NuMeshBlock(Referenced, ChunkBlock):
+    def __init__(self):
+        super().__init__()
+
+        self.meshes = NuVector[Mesh]()
+
+    def deserialize(self, bp: BinaryParser, value: int):
+        bp.read_version_chunk(self, synced=False)
+
+        if bp.last_version < 3:
+            bp.read_fmt("I")
+
+        self.meshes = NuVector[Mesh].Dereference(bp=bp)
+
 
 class NuSceneBlock(Referenced, ChunkBlock):
     def __init__(self):
@@ -330,6 +514,7 @@ class NuSceneBlock(Referenced, ChunkBlock):
         self.splines = NuVector[NuSpline]()
         self.instance_idxs = NuVector[int]()
         self.bounds = NuBoundsSceneBlock()
+        self.meshes = NuMeshBlock()
 
     def deserialize(self, bp: BinaryParser, value: int):
         bp.read_version_chunk(self, synced=False)
@@ -346,6 +531,8 @@ class NuSceneBlock(Referenced, ChunkBlock):
 
         self.bounds.deserialize(bp)
 
+        self.meshes = NuMeshBlock.Dereference(bp=bp)
+
 
 def read_nuscene(filepath: str):
     with open(filepath, "rb") as handle:
@@ -361,7 +548,8 @@ def read_nuscene(filepath: str):
 
         root_obj = NuSceneBlock.Dereference(bp=bp)
 
-        print(root_obj.conversion_info.username, root_obj.conversion_info.timedate)
+        # print(root_obj.conversion_info.username,
+        #       root_obj.conversion_info.timedate)
 
         return root_obj
 
