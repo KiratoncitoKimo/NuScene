@@ -165,7 +165,7 @@ class NuNameTableSceneBlock(ChunkBlock):
 
 
 class NuVector(Referenced, list[ElementT], Generic[ElementT]):
-    _element_type_: str | type = None
+    _element_type_: str | type | None = None
 
     def __init__(self):
         super().__init__()
@@ -512,7 +512,7 @@ class NuBlendShape(Referenced):
 
         self.index = 0
         self.unused_size = 0
-        self.next_shape = None
+        self.next_shape: NuBlendShape | None = None
         self.offsets = NuVector[NuVector3]()
         self.has_alphas = 0
         self.offsets_alphas = NuVector[NuBlendOffsetAlpha]()
@@ -541,7 +541,7 @@ class NuRenderMesh:
     def __init__(self):
         self.default_vbs    = NuVector[NuRenderMeshVbArrayItem]()
         self.fast_blend_vbs = NuVector[NuRenderMeshVbArrayItem]()
-        self.indices = None
+        self.indices = NuIndexBuffer()
         self.ib_offset = 0
         self.ib_count = 0
         self.ib_base = 0
@@ -549,7 +549,7 @@ class NuRenderMesh:
         self.vb_used_count = 0
         self.vb_inst_bits = 0
         self.skin_mtx_map: NuVector[int] = NuVector["B"]()
-        self.unk68 = None
+        self.unk68 = NuBlendShape()
 
     def deserialize(self, bp: BinaryParser):
         self.default_vbs    = NuVector[NuRenderMeshVbArrayItem].Dereference(bp=bp)
@@ -613,7 +613,7 @@ class NuSceneBlock(Referenced, ChunkBlock):
 
         self.conversion_info = NuConvInfoSceneBlock()
         self.name_table = NuNameTableSceneBlock()
-        self.texture_headers: None | NuTexHdrSceneBlock = None
+        self.texture_headers = NuTexHdrSceneBlock()
         self.splines = NuVector[NuSpline]()
         self.instance_idxs: NuVector[int] = NuVector["H"]()
         self.bounds = NuBoundsSceneBlock()
