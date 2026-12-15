@@ -5,13 +5,17 @@ from typing import BinaryIO
 
 class Referenced:
     def __init__(self):
-        pass
+        super().__init__()
+        self._reference_value_ = 0
+
+    def __bool__(self):
+        return bool(self._reference_value_)
 
     @classmethod
     def Dereference(cls, bp: "BinaryParser"):
         return bp.dereference(cls)
 
-    def deserialize(self, bp: "BinaryParser", value: int):
+    def deserialize(self, bp: "BinaryParser"):
         raise NotImplementedError()
 
 
@@ -81,8 +85,9 @@ class BinaryParser:
 
             case 0, _:
                 instance = cls()
+                instance._reference_value_ = value
                 self.reference_table.append(instance)
-                instance.deserialize(bp=self, value=value)
+                instance.deserialize(bp=self)
 
             case 2, _:
                 instance = self.reference_table[value]
@@ -113,15 +118,17 @@ class BinaryParser:
             assert self.root_version == self.last_version  # TODO: Proper error
 
 
-class NuAlignedBuffer(bytearray, Referenced):
+class NuAlignedBuffer(Referenced, bytearray):
     def __init__(self):
         super().__init__()
 
-    def deserialize(self, bp: BinaryParser, value: int):
+    def deserialize(self, bp: BinaryParser):
+        reference_value = self._reference_value_
+
         # NuAlignedBuffer might be the only
         # vector-like type that is read all at once.
 
-        self[:] = bp.read_bytes(value)
+        self[:] = bp.read_bytes(reference_value)
 
 
 class NuConvInfoSceneBlock(ChunkBlock):
@@ -153,8 +160,11 @@ class NuNameTableSceneBlock(ChunkBlock):
         return self.buffer[offset:].split(b"\x00", 1)[0].decode()
 
 
-class NuVector(list, Referenced):
+class NuVector(Referenced, list):
     _element_type_: str | type = None
+
+    def __init__(self):
+        super().__init__()
 
     def __repr__(self):
         temp = (f"with {len(self)} element" +
@@ -170,14 +180,16 @@ class NuVector(list, Referenced):
         name = element_type if isinstance(element_type, str) else element_type.__name__
         return type(f"NuVector[{name}]", (cls,), {"_element_type_": element_type})
 
-    def deserialize(self, bp: BinaryParser, value: int):
-        element_type = self._element_type_
+    def deserialize(self, bp: BinaryParser):
+        element_type    = self._element_type_
+        reference_value = self._reference_value_
 
         if isinstance(element_type, str):
-            self[:] = bp.read_fmt(f"{value}{element_type}", ensure_list=True)
+            self[:] = [bp.read_fmt(element_type, ensure_list=True)
+                       for _ in range(reference_value)]
 
         else:
-            for _ in range(value):
+            for _ in range(reference_value):
                 instance = element_type()
                 instance.deserialize(bp=bp)
                 self.append(instance)
@@ -259,7 +271,7 @@ class NuTexHdrSceneBlock(Referenced, ChunkBlock):
         self.generated = NuVector[NuTexGenHdr]()
         self.auxiliary = NuVector[NuTexAuxData]()
 
-    def deserialize(self, bp: BinaryParser, value: int):
+    def deserialize(self, bp: BinaryParser):
         bp.read_version_chunk(self, synced=False)
 
         self.indices   = NuVector["I"].Dereference(bp=bp)
@@ -387,7 +399,7 @@ class VertexSet(Referenced):
         self.attr = [VertexAttribute() for _ in range(16)]
         self.data = b""
 
-    def deserialize(self, bp: BinaryParser, value: int):
+    def deserialize(self, bp: BinaryParser):
         self.unk_4 = bp.read_fmt("I")
         self.count = bp.read_fmt("I")
 
@@ -417,7 +429,7 @@ class Indices(Referenced):
         self.size = 0
         self.data = []
 
-    def deserialize(self, bp: BinaryParser, value: int):
+    def deserialize(self, bp: BinaryParser):
         self.unk_4 = bp.read_fmt("I")
 
         self.count = bp.read_fmt("I")
@@ -441,7 +453,7 @@ class UnknownMeshTree(Referenced):
         self.flagb = 0
         self.unkbb = NuVector["HH"]()
 
-    def deserialize(self, bp: BinaryParser, value: int):
+    def deserialize(self, bp: BinaryParser):
         self.unk_4 = bp.read_fmt("I")
 
         if bp.last_version < 3:
@@ -495,7 +507,7 @@ class NuMeshBlock(Referenced, ChunkBlock):
 
         self.meshes = NuVector[Mesh]()
 
-    def deserialize(self, bp: BinaryParser, value: int):
+    def deserialize(self, bp: BinaryParser):
         bp.read_version_chunk(self, synced=False)
 
         if bp.last_version < 3:
@@ -516,7 +528,7 @@ class NuSceneBlock(Referenced, ChunkBlock):
         self.bounds = NuBoundsSceneBlock()
         self.meshes = NuMeshBlock()
 
-    def deserialize(self, bp: BinaryParser, value: int):
+    def deserialize(self, bp: BinaryParser):
         bp.read_version_chunk(self, synced=False)
 
         bp.nuscene = self
