@@ -101,7 +101,7 @@ class BinaryParser:
                 instance = self.reference_table[value]
 
                 # if new_value != 1:
-                #     print()  # TODO: [:new_value]??
+                #       # TODO: [:new_value]??
 
         return instance
 
@@ -284,9 +284,6 @@ class NuTexHdrSceneBlock(Referenced, ChunkBlock):
         self.generated = NuVector[NuTexGenHdr].Dereference(bp=bp)
         self.auxiliary = NuVector[NuTexAuxData].Dereference(bp=bp)
 
-        # for x in self.generated:
-        #     print(x.flags)
-
 
 # Actual name NUVEC
 class NuVector3:
@@ -359,15 +356,6 @@ class NuBoundsSceneBlock(ChunkBlock):
         self.spheres = NuVector[NuBound].Dereference(bp=bp)
         self.boxes   = NuVector[NuBound].Dereference(bp=bp)
 
-        # assert not self.spheres
-        #
-        # print([x for x in self.boxes])
-        #
-        # sphrs = [x for x in self.spheres]
-        # boxes = [x for x in self.boxes]
-        #
-        # print()
-
 
 class VertexAttribute:
     def __init__(self):
@@ -402,15 +390,29 @@ class VertexAttribute:
             value = []
 
         elif self.data_type <= 4:
-            fmt = ">" + "f" * (self.data_type - 0)
+            fmt = ">" + "f" * self.data_type
             value = struct.unpack(fmt, data)
 
         elif self.data_type <= 6:
             fmt = ">" + "ee" * (self.data_type - 4)
             value = struct.unpack(fmt, data)
 
+        elif self.data_type == 7:  # IDXs
+            value = struct.unpack(">BBBB", data)
+
+        elif self.data_type == 8:  # VEC4
+            value = struct.unpack(">BBBB", data)
+            value = [v / 0xFF * 2 - 1 for v in value]
+
+            # TODO: No way to encode a 0?
+            # Check code if possible (dunno where yet)
+
+        elif self.data_type == 9:  # RGBA
+            value = struct.unpack(">BBBB", data)
+            value = [v / 0xFF for v in value]
+
         else:
-            value = ["I dunno"]
+            raise ValueError
 
         return list(value)
 
@@ -436,9 +438,6 @@ class NuVertexBuffer(Referenced):
 
         self.raw_data = bp.read_bytes(self.count * data_offset)
 
-        test = self.extract_data()
-        print()
-
     def extract_data(self):
         vertex_list = []
 
@@ -461,6 +460,9 @@ class NuRenderMeshVbArrayItem:
     def deserialize(self, bp: BinaryParser):
         self.vertex_buffer = NuVertexBuffer.Dereference(bp=bp)
         self.byte_offset   = bp.read_fmt("I")
+
+    def extract_data(self):
+        return self.vertex_buffer.extract_data()
 
 
 class NuIndexBuffer(Referenced):
@@ -567,8 +569,27 @@ class NuRenderMesh:
         self.skin_mtx_map = NuVector["B"].Dereference(bp=bp)
         self.unk68 = NuBlendShape.Dereference(bp=bp)
 
-    def extract_data(self):
-        pass
+    def extract_vertex_data(self, default_vbs=True):
+        vbs = self.default_vbs if default_vbs else self.fast_blend_vbs
+
+        if not vbs:
+            return []
+
+        streams = [item.extract_data() for item in vbs]
+        vertex_count = vbs[0].vertex_buffer.count
+
+        attribute_sources = [0] * 16
+
+        for stream_index, stream in enumerate(vbs):
+            for attribute_index, attribute in enumerate(stream.vertex_buffer.attr):
+                if attribute.data_type != 0:
+                    attribute_sources[attribute_index] = stream_index
+
+        return [[
+            streams[stream_index][vertex_index][attribute_index]
+            for attribute_index, stream_index in enumerate(attribute_sources)
+        ] for vertex_index in range(vertex_count)]
+
 
 class NuMeshSceneBlock(Referenced, ChunkBlock):
     def __init__(self):
@@ -629,6 +650,9 @@ def read_nuscene(filepath: str):
         dds_offset = bp.read_fmt("I")
 
         root_obj = NuSceneBlock.Dereference(bp=bp)
+
+        for mesh in root_obj.meshes.mesh_array:
+            mesh.extract_vertex_data(default_vbs=True)
 
         # print(root_obj.conversion_info.username,
         #       root_obj.conversion_info.timedate)
