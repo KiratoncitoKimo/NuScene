@@ -98,7 +98,10 @@ class BinaryParser:
 
             case _, _:
                 new_value = self.read_fmt("I")
-                instance = self.reference_table[value][:new_value]
+                instance = self.reference_table[value]
+
+                # if new_value != 1:
+                #     print()  # TODO: [:new_value]??
 
         return instance
 
@@ -281,8 +284,8 @@ class NuTexHdrSceneBlock(Referenced, ChunkBlock):
         self.generated = NuVector[NuTexGenHdr].Dereference(bp=bp)
         self.auxiliary = NuVector[NuTexAuxData].Dereference(bp=bp)
 
-        for x in self.generated:
-            print(x.flags)
+        # for x in self.generated:
+        #     print(x.flags)
 
 
 
@@ -452,6 +455,7 @@ class UnknownMeshTree(Referenced):
         self.unk_4 = 0
         self.unused_unk = 0
         self.next_obj = None
+        self.poses = NuVector[NuVector3]()
         self.flag = 0
         self.unkaa: NuVector[list[int]] = NuVector["IIII"]()
         self.flagb = 0
@@ -460,16 +464,17 @@ class UnknownMeshTree(Referenced):
     def deserialize(self, bp: BinaryParser):
         self.unk_4 = bp.read_fmt("I")
 
-        if bp.last_version < 3:
+        if bp.last_version <= 2:
             self.unused_unk = bp.read_fmt("I")
 
         self.next_obj = UnknownMeshTree.Dereference(bp=bp)
+        self.poses = NuVector[NuVector3].Dereference(bp=bp)
 
-        if 3 < bp.last_version:
+        if bp.last_version >= 4:
             self.flag = bp.read_fmt("B")
             self.unkaa = NuVector["IIII"].Dereference(bp=bp)
 
-        if 4 < bp.last_version:
+        if bp.last_version >= 5:
             self.flagb = bp.read_fmt("B")
             self.unkbb = NuVector["HH"].Dereference(bp=bp)
 
