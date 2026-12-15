@@ -288,7 +288,7 @@ class NuTexHdrSceneBlock(Referenced, ChunkBlock):
         #     print(x.flags)
 
 
-
+# Actual name NUVEC
 class NuVector3:
     def __init__(self):
         self.x = 0.0
@@ -305,20 +305,7 @@ class NuVector3:
         self.z = bp.read_fmt("f")
 
 
-class NuSpline:
-    def __init__(self):
-        self.name = ""
-        self.points = NuVector[NuVector3]()
-
-    def deserialize(self, bp: BinaryParser):
-        name_idx = bp.read_fmt("H" if bp.root_version < 12 else "I")
-
-        self.name = bp.nuscene.name_table.get_string(name_idx)
-        self.points = NuVector[NuVector3].Dereference(bp=bp)
-
-
-# Potentially NuVector4!!
-class NuBound:
+class NuVector4:
     def __init__(self):
         self.x = 0.0
         self.y = 0.0
@@ -334,6 +321,23 @@ class NuBound:
         self.y = bp.read_fmt("f")
         self.z = bp.read_fmt("f")
         self.w = bp.read_fmt("f")
+
+
+class NuSpline:
+    def __init__(self):
+        self.name = ""
+        self.points = NuVector[NuVector3]()
+
+    def deserialize(self, bp: BinaryParser):
+        name_idx = bp.read_fmt("H" if bp.root_version < 12 else "I")
+
+        self.name = bp.nuscene.name_table.get_string(name_idx)
+        self.points = NuVector[NuVector3].Dereference(bp=bp)
+
+
+class NuBound(NuVector4):
+    def __init__(self):
+        super().__init__()
 
 
 class NuBoundsSceneBlock(ChunkBlock):
@@ -397,17 +401,17 @@ class VertexAttribute:
         return 0
 
 
-class VertexSet(Referenced):
+class NuVertexBuffer(Referenced):
     def __init__(self):
         super().__init__()
 
-        self.unk_4 = 0
+        self.flags = 0
         self.count = 0
         self.attr = [VertexAttribute() for _ in range(16)]
         self.data = b""
 
     def deserialize(self, bp: BinaryParser):
-        self.unk_4 = bp.read_fmt("I")
+        self.flags = bp.read_fmt("I")
         self.count = bp.read_fmt("I")
 
         for attribute in self.attr:
@@ -417,27 +421,27 @@ class VertexSet(Referenced):
         self.data = bp.read_bytes(self.count * size)
 
 
-class VBO:
+class NuRenderMeshVbArrayItem:
     def __init__(self):
-        self.vertex_data = None
-        self.vertex_unk = 0
+        self.vertex_buffer = NuVertexBuffer()
+        self.byte_offset = 0
 
     def deserialize(self, bp: BinaryParser):
-        self.vertex_data = VertexSet.Dereference(bp=bp)
-        self.vertex_unk = bp.read_fmt("I")
+        self.vertex_buffer = NuVertexBuffer.Dereference(bp=bp)
+        self.byte_offset   = bp.read_fmt("I")
 
 
-class Indices(Referenced):
+class NuIndexBuffer(Referenced):
     def __init__(self):
         super().__init__()
 
-        self.unk_4 = 0
+        self.flags = 0
         self.count = 0
         self.size = 0
         self.data = []
 
     def deserialize(self, bp: BinaryParser):
-        self.unk_4 = bp.read_fmt("I")
+        self.flags = bp.read_fmt("I")
 
         self.count = bp.read_fmt("I")
         self.size = bp.read_fmt("I")
@@ -448,81 +452,104 @@ class Indices(Referenced):
         ]
 
 
-class UnknownMeshTree(Referenced):
+class NuBlendOffset(NuVector3):
     def __init__(self):
         super().__init__()
 
-        self.unk_4 = 0
-        self.unused_unk = 0
-        self.next_obj = None
-        self.poses = NuVector[NuVector3]()
-        self.flag = 0
-        self.unkaa: NuVector[list[int]] = NuVector["IIII"]()
-        self.flagb = 0
-        self.unkbb: NuVector[list[int]] = NuVector["HH"]()
+
+class NuBlendOffsetAlpha(NuVector4):
+    def __init__(self):
+        super().__init__()
+
+
+class NuBlendRunV1:
+    def __init__(self):
+        self.first = 0
+        self.length = 0
 
     def deserialize(self, bp: BinaryParser):
-        self.unk_4 = bp.read_fmt("I")
+        self.first = bp.read_fmt("H")
+        self.length = bp.read_fmt("H")
+
+
+class NuBlendShape(Referenced):
+    def __init__(self):
+        super().__init__()
+
+        self.index = 0
+        self.unused_size = 0
+        self.next_shape = None
+        self.offsets = NuVector[NuVector3]()
+        self.has_alphas = 0
+        self.offsets_alphas = NuVector[NuBlendOffsetAlpha]()
+        self.is_compressed = 0
+        self.runs_v1 = NuVector[NuBlendRunV1]()
+
+    def deserialize(self, bp: BinaryParser):
+        self.index = bp.read_fmt("I")
 
         if bp.last_version <= 2:
-            self.unused_unk = bp.read_fmt("I")
+            self.unused_size = bp.read_fmt("I")
 
-        self.next_obj = UnknownMeshTree.Dereference(bp=bp)
-        self.poses = NuVector[NuVector3].Dereference(bp=bp)
+        self.next_shape = NuBlendShape.Dereference(bp=bp)
+        self.offsets = NuVector[NuVector3].Dereference(bp=bp)
 
         if bp.last_version >= 4:
-            self.flag = bp.read_fmt("B")
-            self.unkaa = NuVector["IIII"].Dereference(bp=bp)
+            self.has_alphas = bp.read_fmt("B")
+            self.offsets_alphas = NuVector[NuBlendOffsetAlpha].Dereference(bp=bp)
 
         if bp.last_version >= 5:
-            self.flagb = bp.read_fmt("B")
-            self.unkbb = NuVector["HH"].Dereference(bp=bp)
+            self.is_compressed = bp.read_fmt("B")
+            self.runs_v1 = NuVector[NuBlendRunV1].Dereference(bp=bp)
 
 
-class Mesh:
+class NuRenderMesh:
     def __init__(self):
-        self.vbo_primary = NuVector[VBO]()
-        self.vbo_secondary = NuVector[VBO]()
+        self.default_vbs    = NuVector[NuRenderMeshVbArrayItem]()
+        self.fast_blend_vbs = NuVector[NuRenderMeshVbArrayItem]()
         self.indices = None
-        self.unk_8 = 0
-        self.unk12 = 0
-        self.unk16 = 0
-        self.unk44 = 0
-        self.unk48 = 0
-        self.unk24 = 0
-        self.unk52: NuVector[int] = NuVector["B"]()
+        self.ib_offset = 0
+        self.ib_count = 0
+        self.ib_base = 0
+        self.prim_type = 0
+        self.vb_used_count = 0
+        self.vb_inst_bits = 0
+        self.skin_mtx_map: NuVector[int] = NuVector["B"]()
         self.unk68 = None
 
     def deserialize(self, bp: BinaryParser):
-        self.vbo_primary = NuVector[VBO].Dereference(bp=bp)
-        self.vbo_secondary = NuVector[VBO].Dereference(bp=bp)
+        self.default_vbs    = NuVector[NuRenderMeshVbArrayItem].Dereference(bp=bp)
+        self.fast_blend_vbs = NuVector[NuRenderMeshVbArrayItem].Dereference(bp=bp)
 
-        self.indices = Indices.Dereference(bp=bp)
+        self.indices = NuIndexBuffer.Dereference(bp=bp)
 
-        self.unk_8 = bp.read_fmt("I")
-        self.unk12 = bp.read_fmt("I")
-        self.unk16 = bp.read_fmt("I")
-        self.unk44 = bp.read_fmt("H")
-        self.unk48 = bp.read_fmt("I")
-        self.unk24 = bp.read_fmt("I")
+        self.ib_offset = bp.read_fmt("I")
+        self.ib_count  = bp.read_fmt("I")
+        self.ib_base   = bp.read_fmt("I")
 
-        self.unk52 = NuVector["B"].Dereference(bp=bp)
-        self.unk68 = UnknownMeshTree.Dereference(bp=bp)
+        self.prim_type = bp.read_fmt("H")
+
+        self.vb_used_count = bp.read_fmt("I")
+        self.vb_inst_bits  = bp.read_fmt("I")
+
+        self.skin_mtx_map = NuVector["B"].Dereference(bp=bp)
+        self.unk68 = NuBlendShape.Dereference(bp=bp)
 
 
-class NuMeshBlock(Referenced, ChunkBlock):
+class NuMeshSceneBlock(Referenced, ChunkBlock):
     def __init__(self):
         super().__init__()
 
-        self.meshes = NuVector[Mesh]()
+        self.unknown_value = 0
+        self.mesh_array = NuVector[NuRenderMesh]()
 
     def deserialize(self, bp: BinaryParser):
         bp.read_version_chunk(self)
 
         if bp.last_version < 3:
-            bp.read_fmt("I")
+            self.unknown_value = bp.read_fmt("I")
 
-        self.meshes = NuVector[Mesh].Dereference(bp=bp)
+        self.mesh_array = NuVector[NuRenderMesh].Dereference(bp=bp)
 
 
 class NuSceneBlock(Referenced, ChunkBlock):
@@ -535,7 +562,7 @@ class NuSceneBlock(Referenced, ChunkBlock):
         self.splines = NuVector[NuSpline]()
         self.instance_idxs: NuVector[int] = NuVector["H"]()
         self.bounds = NuBoundsSceneBlock()
-        self.meshes = NuMeshBlock()
+        self.meshes = NuMeshSceneBlock()
 
     def deserialize(self, bp: BinaryParser):
         bp.read_version_chunk(self)
@@ -552,7 +579,7 @@ class NuSceneBlock(Referenced, ChunkBlock):
 
         self.bounds.deserialize(bp)
 
-        self.meshes = NuMeshBlock.Dereference(bp=bp)
+        self.meshes = NuMeshSceneBlock.Dereference(bp=bp)
 
 
 def read_nuscene(filepath: str):
