@@ -372,33 +372,47 @@ class NuBoundsSceneBlock(ChunkBlock):
 class VertexAttribute:
     def __init__(self):
         self.data_type = 0
-        self.data_field = 0
+        self.data_offset = 0
 
     def __repr__(self):
-        return f"<{self.__class__.__name__} {self.data_type} {self.data_field}>"
+        return f"<{self.__class__.__name__} {self.data_type} {self.data_offset}>"
 
     def deserialize(self, bp: BinaryParser):
-        self.data_type  = bp.read_fmt("B")
-        self.data_field = bp.read_fmt("B")
+        value = bp.read_fmt("H")
+
+        self.data_type   = value >> 8
+        self.data_offset = value & 0xFF
 
     def calculate_size(self):
-        assert self.data_field in [0, 2, 3, 4, 5, 6, 7, 8, 9]
+        assert self.data_type in [0, 2, 3, 4, 5, 6, 7, 8, 9]
 
-        match self.data_type:
-            case 0: return 0
+        if self.data_type <= 4:
+            return self.data_type * 4
 
-            case 2: return 2 * 4
-            case 3: return 3 * 4
-            case 4: return 4 * 4
+        elif self.data_type == 6:
+            return 8
 
-            case 5: return 2 * 2
-            case 6: return 4 * 2
+        return 4
 
-            case 7: return 4 * 1
-            case 8: return 4 * 1
-            case 9: return 4 * 1
+    def unpack_value(self, data):
+        size = self.calculate_size()
+        data = data[self.data_offset : (self.data_offset + size)]
 
-        return 0
+        if self.data_type == 0:
+            value = []
+
+        elif self.data_type <= 4:
+            fmt = ">" + "f" * (self.data_type - 0)
+            value = struct.unpack(fmt, data)
+
+        elif self.data_type <= 6:
+            fmt = ">" + "ee" * (self.data_type - 4)
+            value = struct.unpack(fmt, data)
+
+        else:
+            value = ["I dunno"]
+
+        return list(value)
 
 
 class NuVertexBuffer(Referenced):
@@ -408,17 +422,35 @@ class NuVertexBuffer(Referenced):
         self.flags = 0
         self.count = 0
         self.attr = [VertexAttribute() for _ in range(16)]
-        self.data = b""
+        self.raw_data = b""
 
     def deserialize(self, bp: BinaryParser):
         self.flags = bp.read_fmt("I")
         self.count = bp.read_fmt("I")
 
-        for attribute in self.attr:
-            attribute.deserialize(bp)
+        data_offset = 0
+        for attr in self.attr:
+            attr.deserialize(bp)
+            attr.data_offset = data_offset
+            data_offset += attr.calculate_size()
 
-        size = sum(attribute.calculate_size() for attribute in self.attr)
-        self.data = bp.read_bytes(self.count * size)
+        self.raw_data = bp.read_bytes(self.count * data_offset)
+
+        test = self.extract_data()
+        print()
+
+    def extract_data(self):
+        vertex_list = []
+
+        size = sum(attr.calculate_size() for attr in self.attr)
+
+        for i in range(self.count):
+            value_data = self.raw_data[i * size: (i + 1) * size]
+            value_list = [attr.unpack_value(value_data) for attr in self.attr]
+
+            vertex_list.append(value_list)
+
+        return vertex_list
 
 
 class NuRenderMeshVbArrayItem:
@@ -535,6 +567,8 @@ class NuRenderMesh:
         self.skin_mtx_map = NuVector["B"].Dereference(bp=bp)
         self.unk68 = NuBlendShape.Dereference(bp=bp)
 
+    def extract_data(self):
+        pass
 
 class NuMeshSceneBlock(Referenced, ChunkBlock):
     def __init__(self):
