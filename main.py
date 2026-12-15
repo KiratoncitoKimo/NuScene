@@ -1,6 +1,10 @@
 import os
 import struct
-from typing import BinaryIO
+from typing import BinaryIO, Generic, TypeVar
+
+
+ElementT = TypeVar("ElementT")
+ReferencedT = TypeVar("ReferencedT", bound="Referenced")
 
 
 class Referenced:
@@ -12,7 +16,7 @@ class Referenced:
         return bool(self._reference_value_)
 
     @classmethod
-    def Dereference(cls, bp: "BinaryParser"):
+    def Dereference(cls: type[ReferencedT], bp: "BinaryParser") -> ReferencedT:
         return bp.dereference(cls)
 
     def deserialize(self, bp: "BinaryParser"):
@@ -50,7 +54,7 @@ class BinaryParser:
 
         return list(data)
 
-    def dereference(self, cls: type[Referenced]) -> Referenced | None:
+    def dereference(self, cls: type[ReferencedT]) -> ReferencedT:
         raw = self.read_fmt("I")
 
         # MSB    Reference mask guide     LSB
@@ -157,7 +161,7 @@ class NuNameTableSceneBlock(ChunkBlock):
         return self.buffer[offset:].split(b"\x00", 1)[0].decode()
 
 
-class NuVector(Referenced, list):
+class NuVector(Referenced, list[ElementT], Generic[ElementT]):
     _element_type_: str | type = None
 
     def __init__(self):
@@ -170,11 +174,13 @@ class NuVector(Referenced, list):
         return f"<{self.__class__.__name__} {temp}>"
 
     @classmethod
-    def __class_getitem__(cls, element_type: str | type):
+    def __class_getitem__(
+        cls, element_type: str | type[ElementT]
+    ) -> "type[NuVector[ElementT]]":
         if isinstance(element_type, type) and issubclass(element_type, Referenced):
             raise TypeError(f"Referenced type {element_type.__name__} cannot be vectorized")
 
-        name = element_type if isinstance(element_type, str) else element_type.__name__
+        name = element_type if isinstance(element_type, str) else getattr(element_type, "__name__", str(element_type))
         return type(f"NuVector[{name}]", (cls,), {"_element_type_": element_type})
 
     def deserialize(self, bp: BinaryParser):
@@ -264,7 +270,7 @@ class NuTexHdrSceneBlock(Referenced, ChunkBlock):
     def __init__(self):
         super().__init__()
 
-        self.indices   = NuVector[int]()
+        self.indices: NuVector[int] = NuVector["I"]()
         self.generated = NuVector[NuTexGenHdr]()
         self.auxiliary = NuVector[NuTexAuxData]()
 
@@ -275,7 +281,8 @@ class NuTexHdrSceneBlock(Referenced, ChunkBlock):
         self.generated = NuVector[NuTexGenHdr].Dereference(bp=bp)
         self.auxiliary = NuVector[NuTexAuxData].Dereference(bp=bp)
 
-        # for x in self.generated:
+        for x in self.generated:
+            print(x.flags)
 
 
 
@@ -298,7 +305,7 @@ class NuVector3:
 class NuSpline:
     def __init__(self):
         self.name = ""
-        self.points = NuVector[NuSpline]()
+        self.points = NuVector[NuVector3]()
 
     def deserialize(self, bp: BinaryParser):
         name_idx = bp.read_fmt("H" if bp.root_version < 12 else "I")
@@ -446,9 +453,9 @@ class UnknownMeshTree(Referenced):
         self.unused_unk = 0
         self.next_obj = None
         self.flag = 0
-        self.unkaa = NuVector["IIII"]()
+        self.unkaa: NuVector[list[int]] = NuVector["IIII"]()
         self.flagb = 0
-        self.unkbb = NuVector["HH"]()
+        self.unkbb: NuVector[list[int]] = NuVector["HH"]()
 
     def deserialize(self, bp: BinaryParser):
         self.unk_4 = bp.read_fmt("I")
@@ -478,7 +485,7 @@ class Mesh:
         self.unk44 = 0
         self.unk48 = 0
         self.unk24 = 0
-        self.unk52 = NuVector["B"]()
+        self.unk52: NuVector[int] = NuVector["B"]()
         self.unk68 = None
 
     def deserialize(self, bp: BinaryParser):
@@ -521,7 +528,7 @@ class NuSceneBlock(Referenced, ChunkBlock):
         self.name_table = NuNameTableSceneBlock()
         self.texture_headers: None | NuTexHdrSceneBlock = None
         self.splines = NuVector[NuSpline]()
-        self.instance_idxs = NuVector[int]()
+        self.instance_idxs: NuVector[int] = NuVector["H"]()
         self.bounds = NuBoundsSceneBlock()
         self.meshes = NuMeshBlock()
 
