@@ -98,7 +98,7 @@ class BinaryParser:
 
         return instance
 
-    def read_version_chunk(self, block: ChunkBlock, synced=False):
+    def read_version_chunk(self, block: ChunkBlock):
         fourcc = self.read_bytes(4)
         version = self.read_fmt("I")
 
@@ -113,9 +113,6 @@ class BinaryParser:
 
         else:
             self.last_version = version
-
-        if synced:
-            assert self.root_version == self.last_version  # TODO: Proper error
 
 
 class NuAlignedBuffer(Referenced, bytearray):
@@ -139,7 +136,7 @@ class NuConvInfoSceneBlock(ChunkBlock):
         self.timedate = NuAlignedBuffer()
 
     def deserialize(self, bp: BinaryParser):
-        bp.read_version_chunk(self, synced=False)
+        bp.read_version_chunk(self)
 
         self.username = NuAlignedBuffer.Dereference(bp=bp)
         self.timedate = NuAlignedBuffer.Dereference(bp=bp)
@@ -152,7 +149,7 @@ class NuNameTableSceneBlock(ChunkBlock):
         self.buffer = NuAlignedBuffer()
 
     def deserialize(self, bp: BinaryParser):
-        bp.read_version_chunk(self, synced=True)
+        bp.read_version_chunk(self)
 
         self.buffer = NuAlignedBuffer.Dereference(bp=bp)
 
@@ -272,7 +269,7 @@ class NuTexHdrSceneBlock(Referenced, ChunkBlock):
         self.auxiliary = NuVector[NuTexAuxData]()
 
     def deserialize(self, bp: BinaryParser):
-        bp.read_version_chunk(self, synced=False)
+        bp.read_version_chunk(self)
 
         self.indices   = NuVector["I"].Dereference(bp=bp)
         self.generated = NuVector[NuTexGenHdr].Dereference(bp=bp)
@@ -340,7 +337,7 @@ class NuBoundsSceneBlock(ChunkBlock):
         self.boxes   = NuVector[NuBound]()
 
     def deserialize(self, bp: BinaryParser):
-        bp.read_version_chunk(self, synced=True)
+        bp.read_version_chunk(self)
 
         self.number_spheres = bp.read_fmt("I")
         self.number_boxes   = bp.read_fmt("I")
@@ -508,7 +505,7 @@ class NuMeshBlock(Referenced, ChunkBlock):
         self.meshes = NuVector[Mesh]()
 
     def deserialize(self, bp: BinaryParser):
-        bp.read_version_chunk(self, synced=False)
+        bp.read_version_chunk(self)
 
         if bp.last_version < 3:
             bp.read_fmt("I")
@@ -529,7 +526,7 @@ class NuSceneBlock(Referenced, ChunkBlock):
         self.meshes = NuMeshBlock()
 
     def deserialize(self, bp: BinaryParser):
-        bp.read_version_chunk(self, synced=False)
+        bp.read_version_chunk(self)
 
         bp.nuscene = self
 
