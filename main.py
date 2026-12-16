@@ -649,22 +649,13 @@ def read_nuscene(filepath: str):
 
         if bp.handle.read(4) in [b"NU20", b"02UN"]:
             print("Leftover older format, TEMP")
-            return None
+            return NuSceneBlock()
 
         bp.handle.seek(0)
 
         dds_offset = bp.read_fmt("I")
 
         root_obj = NuSceneBlock.Dereference(bp=bp)
-
-        mesh_count = len(root_obj.meshes.mesh_array)
-
-        for idx, mesh in enumerate(root_obj.meshes.mesh_array):
-            mesh.extract_vertex_data(default_vbs=True)
-            print(f"{idx + 1:>4} / {mesh_count:>4}   {(idx + 1) / mesh_count * 100:>6.2f}%")
-
-        # print(root_obj.conversion_info.username,
-        #       root_obj.conversion_info.timedate)
 
         return root_obj
 
@@ -688,5 +679,18 @@ if __name__ == "__main__":
                 print(filepath)
 
                 nuscene = read_nuscene(filepath)
+
+                #####################################
+
+                # NuScene might not have a MESH chunk,
+                # but this will work fine because of its default constructor
+                
+                mesh_count = len(nuscene.meshes.mesh_array)
+
+                for idx, mesh in enumerate(nuscene.meshes.mesh_array):
+                    temp = mesh.extract_vertex_data(default_vbs=True)
+                    print(f"{idx + 1:>4} / {mesh_count:>4}   {(idx + 1) / mesh_count * 100:>6.2f}%")
+
+                #####################################
 
                 print()
