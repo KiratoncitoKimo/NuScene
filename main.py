@@ -177,9 +177,7 @@ class NuVector(Referenced, list[ElementT], Generic[ElementT]):
         return f"<{self.__class__.__name__} {temp}>"
 
     @classmethod
-    def __class_getitem__(
-        cls, element_type: str | type[ElementT]
-    ) -> "type[NuVector[ElementT]]":
+    def __class_getitem__(cls, element_type: str | type[ElementT]) -> "type[NuVector[ElementT]]":
         if isinstance(element_type, type) and issubclass(element_type, Referenced):
             raise TypeError(f"Referenced type {element_type.__name__} cannot be vectorized")
 
