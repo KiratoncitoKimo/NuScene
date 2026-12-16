@@ -423,6 +423,7 @@ class NuVertexBuffer(Referenced):
         self.count = 0
         self.attr = [VertexAttribute() for _ in range(16)]
         self.raw_data = b""
+        self.unpacked_data = []
 
     def deserialize(self, bp: BinaryParser):
         self.flags = bp.read_fmt("I")
@@ -437,6 +438,9 @@ class NuVertexBuffer(Referenced):
         self.raw_data = bp.read_bytes(self.count * data_offset)
 
     def extract_data(self):
+        if self.unpacked_data:
+            return self.unpacked_data
+
         vertex_list = []
 
         size = sum(attr.calculate_size() for attr in self.attr)
@@ -446,6 +450,9 @@ class NuVertexBuffer(Referenced):
             value_list = [attr.unpack_value(value_data) for attr in self.attr]
 
             vertex_list.append(value_list)
+
+        print("I am new!!")
+        self.unpacked_data = vertex_list  # Temp
 
         return vertex_list
 
@@ -549,6 +556,8 @@ class NuRenderMesh:
         self.skin_mtx_map: NuVector[int] = NuVector["B"]()
         self.unk68 = NuBlendShape()
 
+        self.unpacked_data = []  # Temp
+
     def deserialize(self, bp: BinaryParser):
         self.default_vbs    = NuVector[NuRenderMeshVbArrayItem].Dereference(bp=bp)
         self.fast_blend_vbs = NuVector[NuRenderMeshVbArrayItem].Dereference(bp=bp)
@@ -568,6 +577,9 @@ class NuRenderMesh:
         self.unk68 = NuBlendShape.Dereference(bp=bp)
 
     def extract_vertex_data(self, default_vbs=True):
+        if self.unpacked_data:
+            return self.unpacked_data
+
         vbs = self.default_vbs if default_vbs else self.fast_blend_vbs
 
         if not vbs:
@@ -583,10 +595,34 @@ class NuRenderMesh:
                 if attribute.data_type != 0:
                     attribute_sources[attribute_index] = stream_index
 
-        return [[
+        result = [[
             streams[stream_index][vertex_index][attribute_index]
             for attribute_index, stream_index in enumerate(attribute_sources)
         ] for vertex_index in range(vertex_count)]
+
+        # TODO: Looks like every instance of this class is new
+        # Perhaps give each ArrayItem class a reference to merged data??
+        # This function could check if ids match and return it if true
+
+        # We can parse it once and just extract using proper ib data
+
+        # Remember to try dumping mesh data to a PMX
+        # Okay goodnight byeeeeee
+
+        print("This mesh is freeeeeesh!")
+        print([id(v.vertex_buffer) for v in vbs])  # Just v isn't unique either, buffers are!
+        self.unpacked_data = result
+
+        # This mesh is freeeeeesh!
+        # [2006959297488, 2006959297744]
+        #   12 /   67    17.91%
+        # This mesh is freeeeeesh!
+        # [2006959297488, 2006959297744]
+        #   13 /   67    19.40%
+        # This mesh is freeeeeesh!
+        # [2006959297488, 2006959297744]  # SAME
+
+        return result
 
 
 class NuMeshSceneBlock(Referenced, ChunkBlock):
@@ -649,8 +685,11 @@ def read_nuscene(filepath: str):
 
         root_obj = NuSceneBlock.Dereference(bp=bp)
 
-        for mesh in root_obj.meshes.mesh_array:
+        mesh_count = len(root_obj.meshes.mesh_array)
+
+        for idx, mesh in enumerate(root_obj.meshes.mesh_array):
             mesh.extract_vertex_data(default_vbs=True)
+            print(f"{idx + 1:>4} / {mesh_count:>4}   {(idx + 1) / mesh_count * 100:>6.2f}%")
 
         # print(root_obj.conversion_info.username,
         #       root_obj.conversion_info.timedate)
