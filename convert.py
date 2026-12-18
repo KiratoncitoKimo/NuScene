@@ -1,4 +1,6 @@
+import colorsys
 import os.path
+import random
 import shutil
 
 from main import *
@@ -48,7 +50,7 @@ def generate_pmx_dummy_bones():
         )
     ]
 
-def generate_pmx_spline(pmx: pmx_struct.Pmx, spline: NuSpline):
+def generate_pmx_spline_unused_a(pmx: pmx_struct.Pmx, spline: NuSpline):
     bone_index = len(pmx.bones)
 
     aabb = [[spline.points[0].x, spline.points[0].y, spline.points[0].z],
@@ -90,12 +92,114 @@ def generate_pmx_spline(pmx: pmx_struct.Pmx, spline: NuSpline):
     )
 
 
+def generate_pmx_spline_unused_b(pmx: pmx_struct.Pmx, spline: NuSpline):
+    if not spline.points:
+        return
+
+    for idx, point in enumerate(spline.points):
+        pos = [point.x, point.y, point.z]
+
+        parent = 0 if idx == 0 else len(pmx.bones) - 1
+        tail = -1 if idx == len(spline.points) - 1 else len(pmx.bones) + 1
+        move = True if idx == 0 else False
+
+        bone = pmx_struct.PmxBone(
+            name_jp=spline.name, name_en=spline.name,
+            pos=pos, parent_idx=parent,
+            tail=tail, tail_usebonelink=True,
+
+            has_rotate=True, has_translate=move,
+            has_visible=True, has_enabled=True,
+
+            has_ik=False, has_fixedaxis=False,
+            has_localaxis=False, has_externalparent=False,
+
+            deform_layer=0, deform_after_phys=False,
+            inherit_rot=False, inherit_trans=False,
+        )
+
+        pmx.bones.append(bone)
+
+    pmx.bones[-1].tail = -1
+
+
+
 def generate_pmx_splines(pmx: pmx_struct.Pmx, nuscene: NuSceneBlock):
     if len(nuscene.splines) == 0:
         return
 
-    for spline in nuscene.splines:
-        generate_pmx_spline(pmx, spline)
+    # for spline in nuscene.splines:
+    #     generate_pmx_spline_unused_a(pmx, spline)
+    #     generate_pmx_spline_unused_b(pmx, spline)
+
+
+
+def generate_pmx_meshes(pmx: pmx_struct.Pmx, nuscene: NuSceneBlock):
+    known_buffer_positions: dict[tuple[NuVertexBuffer, ...], int] = {}
+    material_name_align = len(str(max(len(nuscene.meshes.mesh_array) - 1, 0)))
+
+    for mesh_index, mesh in enumerate(nuscene.meshes.mesh_array):
+        buffers = tuple(item.vertex_buffer for item in mesh.default_vbs)
+
+        ## VERTICES ##########################################################
+
+        if buffers not in known_buffer_positions:
+            known_buffer_positions[buffers] = len(pmx.verts)
+            data = mesh.extract_vertex_data(default_vbs=True)
+
+            pmx.verts.extend(
+                pmx_struct.PmxVertex(
+                    pos  = [0.0, 0.0, 0.0] if not position else position[:3],
+                    norm = [0.0, 0.0, 0.0] if not normal   else normal[:3],
+                    uv   = [0.0, 0.0]      if not uv       else uv[:2],
+                    edgescale=1.0, weighttype=pmx_struct.WeightMode.BDEF1,
+                    weight=[[0, 1.0]],
+                )
+                for position, normal, v02, v03,
+                    v04,      uv,     v06, v07,
+                    v08,      v09,    v10, v11,
+                    v12,      v13,    v14, v15 in data
+            )
+
+        ## FACES #############################################################
+
+        buffer_position = known_buffer_positions[buffers]
+        raw_indices_data = mesh.extract_indices_data()
+
+        faces = [[buffer_position + index for index in raw_indices_data[i: i + 3]]
+                 for i in range(0, len(raw_indices_data), 3)]
+
+        pmx.faces.extend(faces)
+
+        ## MATERIALS #########################################################
+
+        material_name = f"mesh {mesh_index:>{material_name_align}}"
+
+        diffuse_hsv = list(colorsys.hsv_to_rgb(
+                    h=random.uniform(0.00, 1.00),
+                    s=random.uniform(0.80, 1.00),
+                    v=random.uniform(0.75, 1.00)))
+
+        pmx.materials.append(
+            pmx_struct.PmxMaterial(
+                name_jp=material_name, name_en=material_name, faces_ct=len(faces),
+                matflags=pmx_struct.MaterialFlags(0), alpha=1.0, specpower=20, comment="",
+
+                diffRGB=diffuse_hsv, specRGB=[0.5, 0.5, 0.5], ambRGB=[0.2, 0.2, 0.2],
+
+                edgeRGB=[0.0, 0.0, 0.0], edgealpha=1.0, edgesize=0.0,
+
+                tex_path="", toon_path="toon01.bmp",
+                sph_path="", sph_mode=pmx_struct.SphMode.DISABLE,
+            )
+        )
+
+    # 		# sph_mode: see SphMode definition
+    # 		self.sph_mode = sph_mode
+    # 		self.comment = comment
+    # 		self.faces_ct = faces_ct
+    # 		# flaglist: see MaterialFlags definition
+    # 		self.matflags = matflags
 
 
 def generate_pmx(nuscene: NuSceneBlock):
@@ -108,6 +212,10 @@ def generate_pmx(nuscene: NuSceneBlock):
     )
 
     generate_pmx_splines(pmx, nuscene)
+    generate_pmx_meshes(pmx, nuscene)
+
+    for vert in pmx.verts:
+        vert.pos = [40 * xyz for xyz in vert.pos]
 
     return pmx
 
@@ -121,7 +229,7 @@ if __name__ == "__main__":
     os.makedirs(working_dir, exist_ok=True)
 
     game_table = [
-        ["LEGO Indiana Jones 2 [PC]",         os.path.join(steam_dir, "Lego Indiana Jones 2\\Extract")],
+        #["LEGO Indiana Jones 2 [PC]",         os.path.join(steam_dir, "Lego Indiana Jones 2\\Extract")],
         ["LEGO Harry Potter Years 1-4 [PC]",  os.path.join(steam_dir, "LEGO Harry Potter\\Extract")],
         ["LEGO Harry Potter Years 1-4 [WII]", os.path.join(steam_dir, "LEGO Harry Potter\\Extract Wii")]
     ]
@@ -154,25 +262,36 @@ if __name__ == "__main__":
 
                 print(f"<{game_title}> {rel_path}")
 
+                # if "CAT" not in rel_path:
+                #     continue
+
+                if "CHARS" not in rel_path:
+                    continue
+
+                if "WHOMPINGWILLOW_NXG" not in rel_path:
+                    continue
+
                 nuscene = read_nuscene(filepath)
 
-                if len(nuscene.splines) == 0:
-                    continue  # TEMP
+                pass
 
-                if nuscene.splines:
-                    point_counts = [len(spline.points) for spline in nuscene.splines]
-                    spline_records.append((
-                        len(nuscene.splines), min(point_counts),
-                        max(point_counts), f"<{game_title}> {rel_path}",
-                    ))
+                # if len(nuscene.splines) == 0:
+                #     continue  # TEMP
 
-                    with open(spline_report_path, "w", encoding="utf-8") as report:
-                        report.write("  LEN   MIN   MAX  Scene\n")
-
-                        for spline_count, min_points, max_points, scene_path in sorted(
-                            spline_records, key=lambda item: (-item[2], item[3])
-                        ):
-                            report.write(f"{spline_count:>5} {min_points:>5} {max_points:>5}  {scene_path}\n")
+                # if nuscene.splines:
+                #     point_counts = [len(spline.points) for spline in nuscene.splines]
+                #     spline_records.append((
+                #         len(nuscene.splines), min(point_counts),
+                #         max(point_counts), f"<{game_title}> {rel_path}",
+                #     ))
+                #
+                #     with open(spline_report_path, "w", encoding="utf-8") as report:
+                #         report.write("  LEN   MIN   MAX  Scene\n")
+                #
+                #         for spline_count, min_points, max_points, scene_path in sorted(
+                #             spline_records, key=lambda item: (-item[2], item[3])
+                #         ):
+                #             report.write(f"{spline_count:>5} {min_points:>5} {max_points:>5}  {scene_path}\n")
 
                 pmx = generate_pmx(nuscene)
 

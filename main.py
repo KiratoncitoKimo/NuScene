@@ -478,10 +478,7 @@ class NuIndexBuffer(Referenced):
         self.count = bp.read_fmt("I")
         self.size = bp.read_fmt("I")
 
-        self.data = [
-            bp.read_fmt("HHH" if self.size == 2 else "III")
-            for _ in range(self.count // 3)
-        ]
+        self.data = bp.read_fmt(("H" if self.size == 2 else "I") * self.count)
 
 
 class NuBlendOffset(NuVector3):
@@ -594,8 +591,11 @@ class NuRenderMesh:
             for buffer in buffers:
                 buffer.combined_data[buffers] = result
 
-        return result[self.ib_offset: self.ib_offset + self.ib_count]
+        return result
 
+    def extract_indices_data(self):
+        return [self.ib_base + index for index in
+            self.indices.data[self.ib_offset: self.ib_offset + self.ib_count]]
 
 class NuMeshSceneBlock(Referenced, ChunkBlock):
     def __init__(self):
