@@ -13,10 +13,8 @@ Due to the structural changes between successive LEGO titles, <br>
 support is being added gradually on a game-by-game basis. 
 
 Currently, the parser is built on my reverse engineering efforts <br>
-and IDA pseudocode from the **Steam** release of **LEGO Harry Potter: Years 1–4**.
-
-Type and field names are partially leftover in later titles. <br>
-Currently, they are sourced from **LEGO Harry Potter: Years 5-7**.
+and IDA pseudocode from the **Steam** release of **LEGO Harry Potter: Years 1–4**, <br>
+while leftover type and field names are sourced from **LEGO Harry Potter: Years 5-7**.
 
 Although it is suitable for a Blender/Noesis script, I am testing the conversion to the 
 [MikuMikuDance](https://learnmmd.com/downloads/) model format (.pmx) due to its simplicity and my better knowledge of it.
