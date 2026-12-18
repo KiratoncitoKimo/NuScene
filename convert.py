@@ -1,13 +1,13 @@
-import colorsys
-import os.path
 import random
 import shutil
+import colorsys
 
 from main import *
 
 import nuthouse01.core as core
 import nuthouse01.pmx_parser as pmx_parser
 import nuthouse01.pmx_struct as pmx_struct
+
 
 def generate_pmx_header(nuscene: NuSceneBlock):
     info = nuscene.conversion_info
@@ -24,6 +24,7 @@ def generate_pmx_header(nuscene: NuSceneBlock):
 
     return header
 
+
 def generate_pmx_dummy_frames():
     temp = pmx_struct.PmxFrameItem(is_morph=False, idx=0)
 
@@ -31,6 +32,7 @@ def generate_pmx_dummy_frames():
         pmx_struct.PmxFrame(name_jp="Root", name_en="Root", is_special=True, items=[temp]),
         pmx_struct.PmxFrame(name_jp="表情",  name_en="Exp",  is_special=True, items=[])
     ]
+
 
 def generate_pmx_dummy_bones():
     return [
@@ -49,6 +51,7 @@ def generate_pmx_dummy_bones():
             inherit_rot=False, inherit_trans=False,
         )
     ]
+
 
 def generate_pmx_spline_unused_a(pmx: pmx_struct.Pmx, spline: NuSpline):
     bone_index = len(pmx.bones)
@@ -123,7 +126,6 @@ def generate_pmx_spline_unused_b(pmx: pmx_struct.Pmx, spline: NuSpline):
     pmx.bones[-1].tail = -1
 
 
-
 def generate_pmx_splines(pmx: pmx_struct.Pmx, nuscene: NuSceneBlock):
     if len(nuscene.splines) == 0:
         return
@@ -131,7 +133,6 @@ def generate_pmx_splines(pmx: pmx_struct.Pmx, nuscene: NuSceneBlock):
     # for spline in nuscene.splines:
     #     generate_pmx_spline_unused_a(pmx, spline)
     #     generate_pmx_spline_unused_b(pmx, spline)
-
 
 
 def generate_pmx_meshes(pmx: pmx_struct.Pmx, nuscene: NuSceneBlock):
@@ -194,13 +195,6 @@ def generate_pmx_meshes(pmx: pmx_struct.Pmx, nuscene: NuSceneBlock):
             )
         )
 
-    # 		# sph_mode: see SphMode definition
-    # 		self.sph_mode = sph_mode
-    # 		self.comment = comment
-    # 		self.faces_ct = faces_ct
-    # 		# flaglist: see MaterialFlags definition
-    # 		self.matflags = matflags
-
 
 def generate_pmx(nuscene: NuSceneBlock):
     pmx = pmx_struct.Pmx(
@@ -219,8 +213,10 @@ def generate_pmx(nuscene: NuSceneBlock):
 
     return pmx
 
+
 def dummy_print(*args, is_progress=False):
     pass
+
 
 if __name__ == "__main__":
     working_dir = os.path.join(os.path.dirname(__file__), "GIT-IGNORE")
@@ -229,15 +225,15 @@ if __name__ == "__main__":
     os.makedirs(working_dir, exist_ok=True)
 
     game_table = [
-        #["LEGO Indiana Jones 2 [PC]",         os.path.join(steam_dir, "Lego Indiana Jones 2\\Extract")],
+        ["LEGO Indiana Jones 2 [PC]",         os.path.join(steam_dir, "Lego Indiana Jones 2\\Extract")],
         ["LEGO Harry Potter Years 1-4 [PC]",  os.path.join(steam_dir, "LEGO Harry Potter\\Extract")],
         ["LEGO Harry Potter Years 1-4 [WII]", os.path.join(steam_dir, "LEGO Harry Potter\\Extract Wii")]
     ]
 
-    spline_records, spline_report_path = [], os.path.join(working_dir, "splines.txt")
-
-    with open(spline_report_path, "w+", encoding="utf-8") as report:
-        report.write("")
+    # spline_records, spline_report_path = [], os.path.join(working_dir, "splines.txt")
+    #
+    # with open(spline_report_path, "w+", encoding="utf-8") as report:
+    #     report.write("")
 
     core.MY_PRINT_FUNC = dummy_print  # core.basic_print
 
@@ -262,21 +258,10 @@ if __name__ == "__main__":
 
                 print(f"<{game_title}> {rel_path}")
 
-                # if "CAT" not in rel_path:
-                #     continue
-
-                if "CHARS" not in rel_path:
-                    continue
-
-                if "WHOMPINGWILLOW_NXG" not in rel_path:
-                    continue
-
                 nuscene = read_nuscene(filepath)
 
-                pass
-
                 # if len(nuscene.splines) == 0:
-                #     continue  # TEMP
+                #     continue
 
                 # if nuscene.splines:
                 #     point_counts = [len(spline.points) for spline in nuscene.splines]
@@ -296,7 +281,8 @@ if __name__ == "__main__":
                 pmx = generate_pmx(nuscene)
 
                 pmx_path = os.path.join(game_working_dir,
-                        os.path.splitext(rel_path)[0] + ".PMX")
+                            os.path.splitext(rel_path)[0] + ".PMX")
+
                 os.makedirs(os.path.dirname(pmx_path), exist_ok=True)
 
                 pmx_parser.write_pmx(pmx_path, pmx)
