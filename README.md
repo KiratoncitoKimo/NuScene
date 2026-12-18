@@ -36,4 +36,5 @@ Most files from the following games and platforms should be supported:
 
 ---
 
-***I do not consent to the use of any content related to this repository in tools written or assisted by artificial intelligence without prior consent.***
+***I do not consent to the use of any content related to this repository <br>
+in tools written or assisted by artificial intelligence without prior consent.***
