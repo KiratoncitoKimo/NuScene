@@ -25,7 +25,7 @@ class Referenced:
 
 class ChunkBlock:
     def __init__(self):
-        self.chunk_fourcc = " " * 4
+        self.chunk_fourcc = "TEMP"
         self.chunk_version = 0
 
     def __repr__(self):
@@ -73,14 +73,14 @@ class BinaryParser:
         # The game engine splits the index into 2 for its flexible 2D array,
         # but the indices of successive elements are always incremental.
 
-        # When the mode is non 0, we return a reference to the already deserialize class at the specified index.
+        # When the mode is non 0, we return a reference to the already deserialized class at the specified index.
         # Mode 2 (0b10) sets the new value to 1 / truthy, the others set it to the next consecutive integer.
         # Known game formats use mode 3 (0b11), leaving 1 (0b01) unused but identical in behavior.
 
         # The use of bitfields cannot be confirmed at present without knowing what happens in little-endian files.
         # Unless strongly optimized by the compiler, the developers likely performed manual extraction, like here.
 
-        mode = raw >> 30
+        mode  = raw >> 30
         value = raw & 0x3FFFFFFF
 
         match mode, value:
@@ -663,14 +663,17 @@ def read_nuscene(filepath: str):
         return root_obj
 
 
-
 if __name__ == "__main__":
-    for game_folder in [
-        r"C:\Program Files (x86)\Steam\steamapps\common\Lego Indiana Jones 2\Extract",
-        r"C:\Program Files (x86)\Steam\steamapps\common\LEGO Harry Potter\Extract",
-        r"C:\Program Files (x86)\Steam\steamapps\common\LEGO Harry Potter\Extract Wii"
-    ]:
-        for root, _, files in os.walk(game_folder):
+    steam_dir = "C:\\Program Files (x86)\\Steam\\steamapps\\common"
+
+    game_table = [
+        ["LEGO Indiana Jones 2 [PC]",         os.path.join(steam_dir, "Lego Indiana Jones 2\\Extract")],
+        ["LEGO Harry Potter Years 1-4 [PC]",  os.path.join(steam_dir, "LEGO Harry Potter\\Extract")],
+        ["LEGO Harry Potter Years 1-4 [WII]", os.path.join(steam_dir, "LEGO Harry Potter\\Extract Wii")]
+    ]
+
+    for game_title, game_dir in game_table:
+        for root, _, files in os.walk(game_dir):
             for file in files:
                 ext = os.path.splitext(file)[1].upper()
 
@@ -678,22 +681,10 @@ if __name__ == "__main__":
                     continue
 
                 filepath = os.path.join(root, file)
+                rel_path = os.path.relpath(filepath, game_dir)
 
-                print(filepath)
+                print(f"<{game_title}> {rel_path}")
 
                 nuscene = read_nuscene(filepath)
-
-                #####################################
-
-                # NuScene might not have a MESH chunk,
-                # but this will work fine because of its default constructor
-                
-                mesh_count = len(nuscene.meshes.mesh_array)
-
-                for idx, mesh in enumerate(nuscene.meshes.mesh_array):
-                    temp = mesh.extract_vertex_data(default_vbs=True)
-                    print(f"{idx + 1:>4} / {mesh_count:>4}   {(idx + 1) / mesh_count * 100:>6.2f}%")
-
-                #####################################
 
                 print()

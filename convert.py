@@ -11,15 +11,14 @@ import nuthouse01.pmx_struct as pmx_struct
 
 def generate_pmx_header(nuscene: NuSceneBlock):
     info = nuscene.conversion_info
+
     username = info.username.get_string()
     timedate = info.timedate.get_string()
 
-    comment = f"{username}\r\n{timedate}"
-
     header = pmx_struct.PmxHeader(
         ver=2.0,
-        name_jp="NuScene",  name_en="NuScene",
-        comment_jp=comment, comment_en=comment
+        name_jp=username, comment_jp=timedate,
+        name_en=username, comment_en=timedate
     )
 
     return header
@@ -162,6 +161,13 @@ def generate_pmx_meshes(pmx: pmx_struct.Pmx, nuscene: NuSceneBlock):
                     v12,      v13,    v14, v15 in data
             )
 
+            #  2 - Tangents
+
+            #  9 - Bone IDXs
+            # 10 - Bone Weights
+
+            pass
+
         ## FACES #############################################################
 
         buffer_position = known_buffer_positions[buffers]
@@ -279,6 +285,9 @@ if __name__ == "__main__":
                 #             report.write(f"{spline_count:>5} {min_points:>5} {max_points:>5}  {scene_path}\n")
 
                 pmx = generate_pmx(nuscene)
+
+                if not pmx.verts and not pmx.bones:
+                    continue
 
                 pmx_path = os.path.join(game_working_dir,
                             os.path.splitext(rel_path)[0] + ".PMX")
