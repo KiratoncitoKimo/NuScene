@@ -20,7 +20,8 @@ Although it is suitable for a Blender/Noesis script, I am testing the conversion
 [MikuMikuDance](https://learnmmd.com/downloads/) model format (.pmx) due to its simplicity and my better knowledge of it.
 A Blender addon for MikuMikuDance formats should be available [here](https://extensions.blender.org/add-ons/mmd-tools/).
 
-For support or help with contributing, please contact me on Discord: `kimochiyikes`.
+For support or help with contributing, <br>
+please contact me on Discord: `kimochiyikes`.
 
 ## Compatibility
 
