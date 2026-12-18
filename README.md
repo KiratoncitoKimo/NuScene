@@ -20,6 +20,9 @@ Although it is suitable for a Blender/Noesis script, I am testing the conversion
 [MikuMikuDance](https://learnmmd.com/downloads/) model format (.pmx) due to its simplicity and my better knowledge of it.
 A Blender addon for MikuMikuDance formats should be available [here](https://extensions.blender.org/add-ons/mmd-tools/).
 
+For support or help with contributing, <br>
+please contact me on Discord: `kimochiyikes`.
+
 ## Compatibility
 
 Most files from the following games and platforms should be supported:
@@ -30,3 +33,8 @@ Most files from the following games and platforms should be supported:
 | **NXG / WII** | *LEGO Harry Potter: Years 1–4* (+ Collection)
 
 > Current non-working files are leftover assets from earlier classic-era games.
+
+---
+
+***I do not consent to the use of any content related to this repository <br>
+in tools written or assisted by artificial intelligence without prior consent.***
