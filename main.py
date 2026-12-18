@@ -134,6 +134,9 @@ class NuAlignedBuffer(Referenced, bytearray):
 
         self[:] = bp.read_bytes(reference_value)
 
+    def get_string(self, offset=0):
+        return self[offset:].split(b"\x00", 1)[0].decode()
+
 
 class NuConvInfoSceneBlock(ChunkBlock):
     def __init__(self):
@@ -161,7 +164,7 @@ class NuNameTableSceneBlock(ChunkBlock):
         self.buffer = NuAlignedBuffer.Dereference(bp=bp)
 
     def get_string(self, offset: int):
-        return self.buffer[offset:].split(b"\x00", 1)[0].decode()
+        return self.buffer.get_string(offset=offset)
 
 
 class NuVector(Referenced, list[ElementT], Generic[ElementT]):

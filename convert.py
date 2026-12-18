@@ -11,8 +11,8 @@ import nuthouse01.pmx_struct as pmx_struct
 
 def generate_pmx_header(nuscene: NuSceneBlock):
     info = nuscene.conversion_info
-    username = info.username.strip(b"\x00").decode()
-    timedate = info.timedate.strip(b"\x00").decode()
+    username = info.username.get_string()
+    timedate = info.timedate.get_string()
 
     comment = f"{username}\r\n{timedate}"
 
